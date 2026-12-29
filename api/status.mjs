@@ -1,10 +1,14 @@
 // POST /api/status: report whether a job is done, with the video URL if so.
 import { AppError, callRouter, handle } from "./_lib.mjs";
+import { checkVideo } from "./_magichour.mjs";
 
-// Only job paths, so the token can't be used for other router calls.
+// Only job IDs, so the keys can't be used for other calls.
 const JOB_PATH = /^\/fal-ai(\/[a-z0-9][a-z0-9._-]*)+\/requests\/[a-z0-9-]+$/i;
+const MAGIC_HOUR_JOB = /^magichour:([a-z0-9_-]+)$/i;
 
 export const POST = handle(async ({ job }) => {
+  const magicHourId = typeof job === "string" && job.match(MAGIC_HOUR_JOB)?.[1];
+  if (magicHourId) return checkVideo(magicHourId);
   if (typeof job !== "string" || !JOB_PATH.test(job)) throw new AppError(400, "Invalid job.");
 
   const { status } = await callRouter(`${job}/status`);

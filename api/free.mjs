@@ -1,7 +1,7 @@
 // POST /api/free: generate a video on a free Hugging Face Space (ZeroGPU).
 // Uses the token owner's daily GPU allowance instead of paid credits.
 // Waits for the result and returns the MP4 itself.
-import { AppError, handle, readPrompts } from "./_lib.mjs";
+import { AppError, handle, readPrompts, requireSettings } from "./_lib.mjs";
 
 const SPACE = "https://lightricks-ltx-video-distilled.hf.space";
 const API = `${SPACE}/gradio_api`;
@@ -60,6 +60,7 @@ function explainFailure(output) {
 
 export const POST = handle(async (input) => {
   const { prompt, negativePrompt } = readPrompts(input);
+  requireSettings("HF_TOKEN");
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     const config = await (await call(`${SPACE}/config`, { signal })).json();

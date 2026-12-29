@@ -33,7 +33,7 @@ a { color: var(--accent); }
 <body>
 <main>
   <h1>Text to Video</h1>
-  <p class="intro">Describe a scene and get a short clip from an open Hugging Face model.</p>
+  <p class="intro">Describe a scene and get a short clip from an AI video model.</p>
   <div class="layout">
     <form id="form">
       <label>Prompt
@@ -41,7 +41,10 @@ a { color: var(--accent); }
       </label>
       <label>Model
         <select name="model">
-          <option value="free" selected>LTX Video (free, daily limit)</option>
+          <optgroup label="Free, with limits">
+          <option value="free" selected>LTX Video (Hugging Face)</option>
+          <option value="magichour">LTX-2.5 with sound (Magic Hour)</option>
+          </optgroup>
           <optgroup label="Uses paid Hugging Face credits">
           <option value="Wan-AI/Wan2.1-T2V-1.3B">Wan 2.1 1.3B (smallest)</option>
           <option value="Wan-AI/Wan2.2-TI2V-5B">Wan 2.2 5B (balanced)</option>
@@ -84,7 +87,7 @@ async function post(path, data) {
   return result;
 }
 
-// Free model: one request that returns the finished video.
+// Hugging Face's free model: one request that returns the finished video.
 async function generateFree(data, started) {
   const timer = setInterval(() => show(`Generating your video… ${secondsSince(started)}s`), 1000);
   try {
@@ -99,8 +102,8 @@ async function generateFree(data, started) {
   }
 }
 
-// Paid models: start a job, then check on it until the video is ready.
-async function generatePaid(data, started) {
+// Other models: start a job, then check on it until the video is ready.
+async function generateJob(data, started) {
   const { job } = await post("/api/generate", data);
   let result, misses = 0;
   do {
@@ -110,7 +113,7 @@ async function generatePaid(data, started) {
       result = await post("/api/status", { password: data.password, job });
       misses = 0;
     } catch (error) {
-      // The job is already paid for, so ride out brief failures.
+      // The job already used credits, so ride out brief failures.
       if (++misses >= 3) throw error;
       continue;
     }
@@ -127,7 +130,7 @@ form.addEventListener("submit", async (event) => {
   save.hidden = true;
   show("Sending your prompt…");
   try {
-    const url = await (data.model === "free" ? generateFree : generatePaid)(data, started);
+    const url = await (data.model === "free" ? generateFree : generateJob)(data, started);
     const video = Object.assign(document.createElement("video"), { src: url, controls: true, autoplay: true, loop: true, muted: true, playsInline: true });
     show(video, "done");
     link.href = url;

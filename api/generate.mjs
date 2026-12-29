@@ -1,8 +1,12 @@
-// POST /api/generate: start a paid video job and return its ID.
+// POST /api/generate: start a video job and return its ID.
 import { AppError, callRouter, handle, MODELS, readPrompts } from "./_lib.mjs";
+import { startVideo } from "./_magichour.mjs";
 
 export const POST = handle(async (input) => {
   const { prompt, negativePrompt } = readPrompts(input);
+  if (input.model === "magichour") {
+    return { job: `magichour:${await startVideo({ prompt, negativePrompt })}` };
+  }
   const route = Object.hasOwn(MODELS, input.model) && MODELS[input.model];
   if (!route) throw new AppError(400, "Unknown model.");
 

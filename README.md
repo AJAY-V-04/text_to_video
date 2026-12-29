@@ -46,11 +46,13 @@ two functions (`api/`) that do the same job there.
    - `HF_TOKEN`: your Hugging Face token
    - `APP_PASSWORD`: a long password of your choice. Visitors must enter it, which
      stops strangers from spending your credits.
+   - `MAGICHOUR_API_KEY` (optional): a key from <https://magichour.ai>, for the
+     Magic Hour model.
 3. Click **Deploy**.
 
 If you change a variable later, redeploy for it to take effect.
 
-## Free model on the Vercel site
+## Free models on the Vercel site
 
 **LTX Video** is the site's default. It runs on the public Space
 [Lightricks/ltx-video-distilled](https://huggingface.co/spaces/Lightricks/ltx-video-distilled)
@@ -59,9 +61,14 @@ and uses the token owner's free daily GPU allowance
 Clips are 3 seconds long. The Space is run by Lightricks, so it can be busy,
 change or go offline.
 
+**LTX-2.5 with sound** runs on [Magic Hour](https://magichour.ai) and uses the
+credits of the account that owns `MAGICHOUR_API_KEY`. Clips are 3 seconds at
+480p, and free videos may have a watermark. If the account has a paid plan or
+auto reload, it can spend real money.
+
 ## Cost
 
-Apart from the free model above, each video uses inference credits from the account that owns the token. Check
+Apart from the free models above, each video uses inference credits from the account that owns the token. Check
 usage and prices at <https://huggingface.co/settings/billing>. If you host the
 Gradio app publicly, every visitor spends your credits.
 

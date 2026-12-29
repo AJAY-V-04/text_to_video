@@ -13,7 +13,7 @@ export const MODELS = {
 
 const MESSAGES = {
   401: "Hugging Face rejected the token. Check HF_TOKEN in Vercel.",
-  402: "The Hugging Face account is out of inference credits. Choose the free LTX Video model, or add credits.",
+  402: "The Hugging Face account is out of inference credits. Choose a free model, or add credits.",
   403: 'The token lacks the "Make calls to Inference Providers" permission.',
   429: "Too many requests. Wait a moment and try again.",
 };
@@ -27,11 +27,16 @@ export class AppError extends Error {
 
 const digest = (text) => createHash("sha256").update(text).digest();
 
-function checkAccess(password) {
-  const missing = ["HF_TOKEN", "APP_PASSWORD"].filter((name) => !process.env[name]?.trim());
+// Fail with a clear message when a Vercel setting is missing.
+export function requireSettings(...names) {
+  const missing = names.filter((name) => !process.env[name]?.trim());
   if (missing.length) {
     throw new AppError(500, `Missing in the Vercel project settings: ${missing.join(" and ")}. Add it, then redeploy.`);
   }
+}
+
+function checkAccess(password) {
+  requireSettings("APP_PASSWORD");
   if (typeof password !== "string" || !timingSafeEqual(digest(password), digest(process.env.APP_PASSWORD))) {
     throw new AppError(401, "Wrong password.");
   }
@@ -48,6 +53,7 @@ export function readPrompts({ prompt, negativePrompt }) {
 
 // Call the Hugging Face router. `path` starts with a slash.
 export async function callRouter(path, body) {
+  requireSettings("HF_TOKEN");
   const response = await fetch(`${ROUTER}${path}?_subdomain=queue`, {
     method: body ? "POST" : "GET",
     headers: {
