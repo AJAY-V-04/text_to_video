@@ -35,11 +35,26 @@ python app.py
 Open <http://127.0.0.1:7860>, enter a prompt and click **Generate video**.
 Videos are also saved in `outputs/`.
 
+## Deploy to Vercel
+
+Vercel can't host the Gradio app, so the repo includes a web page (`public/`) and
+two functions (`api/`) that do the same job there.
+
+1. Open <https://vercel.com/new> and import this repository. Keep the default
+   build settings.
+2. Under **Environment Variables**, add:
+   - `HF_TOKEN`: your Hugging Face token
+   - `APP_PASSWORD`: a long password of your choice. Visitors must enter it, which
+     stops strangers from spending your credits.
+3. Click **Deploy**.
+
+If you change a variable later, redeploy for it to take effect.
+
 ## Cost
 
 Each video uses inference credits from the account that owns the token. Check
 usage and prices at <https://huggingface.co/settings/billing>. If you host the
-app publicly, every visitor spends your credits.
+Gradio app publicly, every visitor spends your credits.
 
 ## Models
 
@@ -50,13 +65,15 @@ app publicly, every visitor spends your credits.
 | Wan 2.2 A14B | `Wan-AI/Wan2.2-T2V-A14B` |
 | HunyuanVideo 1.5 | `tencent/HunyuanVideo-1.5` |
 
-To add one, edit `MODELS` in `generator.py`. The model must be served by the
+To add one, edit `MODELS` in `generator.py`, and for Vercel also `api/_lib.mjs` and
+`public/index.html`. The model must be served by the
 `fal-ai` provider. Some models may ignore some advanced settings.
 
 ## Project layout
 
-- `app.py`: web interface
+- `app.py`: local web interface
 - `generator.py`: Hugging Face call, error handling and saving
+- `public/`, `api/`, `vercel.json`: the Vercel version
 - `tests/`: offline tests
 
 ## Tests
@@ -64,4 +81,5 @@ To add one, edit `MODELS` in `generator.py`. The model must be served by the
 ```bash
 pip install pytest
 pytest
+node --test tests/api.test.mjs   # Vercel functions, needs Node.js 20+
 ```

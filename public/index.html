@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text to Video</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f5f6f4, #141715); --card: light-dark(#fff, #1d211e);
+  --text: light-dark(#1b211d, #e8ece9); --muted: light-dark(#5b665f, #9eaaa2); --line: light-dark(#c9d0cb, #3b443e);
+  --accent: light-dark(#1c6b48, #7fd0a8); --on-accent: light-dark(#fff, #10241a); --error: light-dark(#a92b20, #ff9d92); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.2; }
+.intro { margin: 8px 0 28px; color: var(--muted); }
+.layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 28px; align-items: start; }
+form { display: grid; gap: 18px; }
+label { display: grid; gap: 6px; font-weight: 600; }
+input, textarea, select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--card); color: var(--text); font: inherit; font-weight: 400; }
+textarea { resize: vertical; }
+button { padding: 12px 20px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stage { display: grid; place-items: center; min-height: 260px; padding: 20px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-align: center; color: var(--muted); }
+.stage.done { padding: 0; min-height: 0; overflow: hidden; }
+.stage.error { color: var(--error); }
+video { display: block; width: 100%; }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Text to Video</h1>
+  <p class="intro">Describe a scene and get a short clip from an open Hugging Face model.</p>
+  <div class="layout">
+    <form id="form">
+      <label>Prompt
+        <textarea name="prompt" rows="5" maxlength="2000" required placeholder="A paper boat floating down a rainy city street, close-up"></textarea>
+      </label>
+      <label>Model
+        <select name="model">
+          <option value="Wan-AI/Wan2.1-T2V-1.3B">Wan 2.1 1.3B (smallest)</option>
+          <option value="Wan-AI/Wan2.2-TI2V-5B" selected>Wan 2.2 5B (balanced)</option>
+          <option value="Wan-AI/Wan2.2-T2V-A14B">Wan 2.2 A14B (largest Wan)</option>
+          <option value="tencent/HunyuanVideo-1.5">HunyuanVideo 1.5</option>
+        </select>
+      </label>
+      <label>What to avoid (optional)
+        <input name="negativePrompt" maxlength="2000" placeholder="blurry, distorted">
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button>Generate video</button>
+    </form>
+    <div>
+      <div class="stage" id="stage" role="status">Your video will appear here.</div>
+      <p id="save" hidden><a id="link" target="_blank" rel="noopener">Open the video to save it</a></p>
+    </div>
+  </div>
+</main>
+<script>
+const POLL_MS = 4000, LIMIT_MS = 15 * 60 * 1000;
+const form = document.getElementById("form"), button = form.querySelector("button");
+const stage = document.getElementById("stage"), save = document.getElementById("save"), link = document.getElementById("link");
+
+function show(content, state = "") {
+  stage.className = `stage ${state}`;
+  stage.replaceChildren(content);
+}
+
+async function post(path, data) {
+  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "Something went wrong. Try again.");
+  return result;
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  const started = Date.now();
+  button.disabled = true;
+  save.hidden = true;
+  show("Sending your prompt…");
+  try {
+    const { job } = await post("/api/generate", data);
+    let result, misses = 0;
+    do {
+      if (Date.now() - started > LIMIT_MS) throw new Error("This is taking too long. Try again later.");
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      try {
+        result = await post("/api/status", { password: data.password, job });
+        misses = 0;
+      } catch (error) {
+        // The job is already paid for, so ride out brief failures.
+        if (++misses >= 3) throw error;
+        continue;
+      }
+      const seconds = Math.round((Date.now() - started) / 1000);
+      show(`${result.status === "IN_QUEUE" ? "Waiting in the queue" : "Generating your video"}… ${seconds}s`);
+    } while (!result?.url);
+    const video = Object.assign(document.createElement("video"), { src: result.url, controls: true, autoplay: true, loop: true, muted: true, playsInline: true });
+    show(video, "done");
+    link.href = result.url;
+    save.hidden = false;
+  } catch (error) {
+    show(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# The Gradio app runs locally only; Vercel uses api/ and public/.
+app.py
+generator.py
+requirements.txt
+tests
+.env
+.venv
+outputs

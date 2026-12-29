@@ -1,0 +1,73 @@
+// Shared helpers for the Vercel functions. Files starting with _ are not routes.
+import { createHash, timingSafeEqual } from "node:crypto";
+
+const ROUTER = "https://router.huggingface.co/fal-ai";
+
+// Hugging Face model ID -> fal route
+export const MODELS = {
+  "Wan-AI/Wan2.1-T2V-1.3B": "fal-ai/wan/v2.1/1.3b/text-to-video",
+  "Wan-AI/Wan2.2-TI2V-5B": "fal-ai/wan/v2.2-5b/text-to-video",
+  "Wan-AI/Wan2.2-T2V-A14B": "fal-ai/wan/v2.2-a14b/text-to-video",
+  "tencent/HunyuanVideo-1.5": "fal-ai/hunyuan-video-v1.5/text-to-video",
+};
+
+const MESSAGES = {
+  401: "Hugging Face rejected the token. Check HF_TOKEN in Vercel.",
+  402: "The Hugging Face account is out of inference credits.",
+  403: 'The token lacks the "Make calls to Inference Providers" permission.',
+  429: "Too many requests. Wait a moment and try again.",
+};
+
+export class AppError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const digest = (text) => createHash("sha256").update(text).digest();
+
+function checkAccess(password) {
+  const { APP_PASSWORD, HF_TOKEN } = process.env;
+  if (!APP_PASSWORD || !HF_TOKEN) {
+    throw new AppError(500, "Set HF_TOKEN and APP_PASSWORD in the Vercel project settings, then redeploy.");
+  }
+  if (typeof password !== "string" || !timingSafeEqual(digest(password), digest(APP_PASSWORD))) {
+    throw new AppError(401, "Wrong password.");
+  }
+}
+
+// Call the Hugging Face router. `path` starts with a slash.
+export async function callRouter(path, body) {
+  const response = await fetch(`${ROUTER}${path}?_subdomain=queue`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: `Bearer ${process.env.HF_TOKEN.trim()}`,
+      ...(body && { "Content-Type": "application/json" }),
+    },
+    body: body && JSON.stringify(body),
+  });
+  if (!response.ok) {
+    console.error("Router error", response.status, (await response.text()).slice(0, 500));
+    throw new AppError(502, MESSAGES[response.status] ?? `Generation failed (error ${response.status}).`);
+  }
+  return response.json();
+}
+
+// Wrap a handler: parse JSON, check the password, turn errors into JSON.
+export function handle(action) {
+  return async (request) => {
+    try {
+      const input = await request.json().catch(() => null);
+      if (!input || typeof input !== "object") throw new AppError(400, "Invalid request.");
+      checkAccess(input.password);
+      return Response.json(await action(input));
+    } catch (error) {
+      if (error instanceof AppError) {
+        return Response.json({ error: error.message }, { status: error.status });
+      }
+      console.error(error);
+      return Response.json({ error: "Something went wrong. Try again." }, { status: 500 });
+    }
+  };
+}
