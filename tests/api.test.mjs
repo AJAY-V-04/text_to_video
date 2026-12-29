@@ -92,9 +92,14 @@ test("free model returns the video itself", async () => {
 });
 
 test("free model explains a used-up allowance", async () => {
-  replies = [CONFIG, [200, { event_id: "e" }],
-    [200, stream({ msg: "process_completed", success: false, output: { error: "You have exceeded your ZeroGPU quota (120s requested vs. 3s left). Try again in 5:01:00." } })]];
-  const [code, body] = await send(free, { password: "secret", prompt: "cat" });
-  assert.equal(code, 429);
-  assert.match(body.error, /allowance is used up\. Try again in 5:01:00/);
+  for (const [wait, expected] of [
+    ["5:01:00", "Try again in 5:01:00 (h:m:s)."],
+    ["0:00:00", "It resets 24 hours after your first video of the day."],
+  ]) {
+    replies = [CONFIG, [200, { event_id: "e" }],
+      [200, stream({ msg: "process_completed", success: false, output: { error: `You have exceeded your ZeroGPU quota (120s requested vs. 3s left). Try again in ${wait}` } })]];
+    const [code, body] = await send(free, { password: "secret", prompt: "cat" });
+    assert.equal(code, 429);
+    assert.equal(body.error, `Not enough free GPU time left today. A video needs 120s available and you have 3s. ${expected}`);
+  }
 });

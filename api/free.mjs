@@ -46,8 +46,14 @@ function explainFailure(output) {
     return new AppError(502, "The free video service did not recognise HF_TOKEN. Create a new token and update it in Vercel.");
   }
   if (/quota/i.test(reason)) {
+    const [, needed, left] = reason.match(/(\d+)s requested vs\. (-?\d+)s left/) ?? [];
     const wait = reason.match(/Try again in ([\d:]+)/)?.[1];
-    return new AppError(429, `Today's free GPU allowance is used up. Try again ${wait ? `in ${wait} (h:m:s)` : "tomorrow"}.`);
+    // The Space sometimes reports a wait of 0:00:00, which means nothing.
+    const when = wait && /[1-9]/.test(wait)
+      ? `Try again in ${wait} (h:m:s).`
+      : "It resets 24 hours after your first video of the day.";
+    const amount = needed ? ` A video needs ${needed}s available and you have ${Math.max(0, left)}s.` : "";
+    return new AppError(429, `Not enough free GPU time left today.${amount} ${when}`);
   }
   return new AppError(502, reason ? `The free video service failed: ${reason}` : "The free video service failed. Try again.");
 }
