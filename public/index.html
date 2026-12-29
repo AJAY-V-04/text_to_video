@@ -41,10 +41,13 @@ a { color: var(--accent); }
       </label>
       <label>Model
         <select name="model">
+          <option value="free" selected>LTX Video (free, daily limit)</option>
+          <optgroup label="Uses paid Hugging Face credits">
           <option value="Wan-AI/Wan2.1-T2V-1.3B">Wan 2.1 1.3B (smallest)</option>
-          <option value="Wan-AI/Wan2.2-TI2V-5B" selected>Wan 2.2 5B (balanced)</option>
+          <option value="Wan-AI/Wan2.2-TI2V-5B">Wan 2.2 5B (balanced)</option>
           <option value="Wan-AI/Wan2.2-T2V-A14B">Wan 2.2 A14B (largest Wan)</option>
           <option value="tencent/HunyuanVideo-1.5">HunyuanVideo 1.5</option>
+          </optgroup>
         </select>
       </label>
       <label>What to avoid (optional)
@@ -57,7 +60,7 @@ a { color: var(--accent); }
     </form>
     <div>
       <div class="stage" id="stage" role="status">Your video will appear here.</div>
-      <p id="save" hidden><a id="link" target="_blank" rel="noopener">Open the video to save it</a></p>
+      <p id="save" hidden><a id="link" download="video.mp4" target="_blank" rel="noopener">Save the video</a></p>
     </div>
   </div>
 </main>
@@ -71,11 +74,49 @@ function show(content, state = "") {
   stage.replaceChildren(content);
 }
 
+const send = (path, data) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+const secondsSince = (start) => Math.round((Date.now() - start) / 1000);
+
 async function post(path, data) {
-  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const response = await send(path, data);
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "Something went wrong. Try again.");
   return result;
+}
+
+// Free model: one request that returns the finished video.
+async function generateFree(data, started) {
+  const timer = setInterval(() => show(`Generating your video… ${secondsSince(started)}s`), 1000);
+  try {
+    const response = await send("/api/free", data);
+    if (!response.ok) {
+      const { error } = await response.json().catch(() => ({}));
+      throw new Error(error || "The free video service took too long. Try again later.");
+    }
+    return URL.createObjectURL(await response.blob());
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+// Paid models: start a job, then check on it until the video is ready.
+async function generatePaid(data, started) {
+  const { job } = await post("/api/generate", data);
+  let result, misses = 0;
+  do {
+    if (Date.now() - started > LIMIT_MS) throw new Error("This is taking too long. Try again later.");
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    try {
+      result = await post("/api/status", { password: data.password, job });
+      misses = 0;
+    } catch (error) {
+      // The job is already paid for, so ride out brief failures.
+      if (++misses >= 3) throw error;
+      continue;
+    }
+    show(`${result.status === "IN_QUEUE" ? "Waiting in the queue" : "Generating your video"}… ${secondsSince(started)}s`);
+  } while (!result?.url);
+  return result.url;
 }
 
 form.addEventListener("submit", async (event) => {
@@ -86,25 +127,10 @@ form.addEventListener("submit", async (event) => {
   save.hidden = true;
   show("Sending your prompt…");
   try {
-    const { job } = await post("/api/generate", data);
-    let result, misses = 0;
-    do {
-      if (Date.now() - started > LIMIT_MS) throw new Error("This is taking too long. Try again later.");
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      try {
-        result = await post("/api/status", { password: data.password, job });
-        misses = 0;
-      } catch (error) {
-        // The job is already paid for, so ride out brief failures.
-        if (++misses >= 3) throw error;
-        continue;
-      }
-      const seconds = Math.round((Date.now() - started) / 1000);
-      show(`${result.status === "IN_QUEUE" ? "Waiting in the queue" : "Generating your video"}… ${seconds}s`);
-    } while (!result?.url);
-    const video = Object.assign(document.createElement("video"), { src: result.url, controls: true, autoplay: true, loop: true, muted: true, playsInline: true });
+    const url = await (data.model === "free" ? generateFree : generatePaid)(data, started);
+    const video = Object.assign(document.createElement("video"), { src: url, controls: true, autoplay: true, loop: true, muted: true, playsInline: true });
     show(video, "done");
-    link.href = result.url;
+    link.href = url;
     save.hidden = false;
   } catch (error) {
     show(error.message, "error");

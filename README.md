@@ -50,9 +50,18 @@ two functions (`api/`) that do the same job there.
 
 If you change a variable later, redeploy for it to take effect.
 
+## Free model on the Vercel site
+
+**LTX Video** is the site's default. It runs on the public Space
+[Lightricks/ltx-video-distilled](https://huggingface.co/spaces/Lightricks/ltx-video-distilled)
+and uses the token owner's free daily GPU allowance
+([limits](https://huggingface.co/docs/hub/spaces-zerogpu)), not paid credits.
+Clips are 3 seconds long. The Space is run by Lightricks, so it can be busy,
+change or go offline.
+
 ## Cost
 
-Each video uses inference credits from the account that owns the token. Check
+Apart from the free model above, each video uses inference credits from the account that owns the token. Check
 usage and prices at <https://huggingface.co/settings/billing>. If you host the
 Gradio app publicly, every visitor spends your credits.
 

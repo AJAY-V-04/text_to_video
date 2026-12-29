@@ -13,7 +13,7 @@ export const MODELS = {
 
 const MESSAGES = {
   401: "Hugging Face rejected the token. Check HF_TOKEN in Vercel.",
-  402: "The Hugging Face account is out of inference credits.",
+  402: "The Hugging Face account is out of inference credits. Choose the free LTX Video model, or add credits.",
   403: 'The token lacks the "Make calls to Inference Providers" permission.',
   429: "Too many requests. Wait a moment and try again.",
 };
@@ -35,6 +35,15 @@ function checkAccess(password) {
   if (typeof password !== "string" || !timingSafeEqual(digest(password), digest(process.env.APP_PASSWORD))) {
     throw new AppError(401, "Wrong password.");
   }
+}
+
+// Validate and trim the prompts of a request.
+export function readPrompts({ prompt, negativePrompt }) {
+  const clean = (value) => (typeof value === "string" ? value.trim() : "");
+  const text = clean(prompt);
+  if (!text) throw new AppError(400, "Enter a prompt first.");
+  if (text.length > 2000) throw new AppError(400, "The prompt is too long (2000 characters at most).");
+  return { prompt: text, negativePrompt: clean(negativePrompt).slice(0, 2000) };
 }
 
 // Call the Hugging Face router. `path` starts with a slash.
@@ -61,7 +70,8 @@ export function handle(action) {
       const input = await request.json().catch(() => null);
       if (!input || typeof input !== "object") throw new AppError(400, "Invalid request.");
       checkAccess(input.password);
-      return Response.json(await action(input));
+      const result = await action(input);
+      return result instanceof Response ? result : Response.json(result);
     } catch (error) {
       if (error instanceof AppError) {
         return Response.json({ error: error.message }, { status: error.status });

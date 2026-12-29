@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { POST as generate } from "../api/generate.mjs";
+import { POST as free } from "../api/free.mjs";
 import { POST as status } from "../api/status.mjs";
 
 const MODEL = "Wan-AI/Wan2.1-T2V-1.3B";
@@ -17,6 +18,7 @@ beforeEach(() => {
   globalThis.fetch = async (url, options) => {
     calls.push({ url, options });
     const [code, body] = replies.shift();
+    if (body instanceof Response) return body;
     return Response.json(body, { status: code });
   };
 });
@@ -39,6 +41,8 @@ test("refuses bad input without calling Hugging Face", async () => {
     [generate, { prompt: "cat", model: MODEL }, 401],
     [generate, { password: "secret", prompt: " ", model: MODEL }, 400],
     [generate, { password: "secret", prompt: "cat", model: "toString" }, 400],
+    [free, { password: "wrong", prompt: "cat" }, 401],
+    [free, { password: "secret", prompt: "" }, 400],
     [status, { password: "wrong", job: JOB }, 401],
     [status, { password: "secret", job: "/fal-ai/../v1/requests/a" }, 400],
     [status, { password: "secret", job: "/other" }, 400],
@@ -67,4 +71,30 @@ test("explains missing credits", async () => {
   const [code, body] = await send(generate, { password: "secret", prompt: "cat", model: MODEL });
   assert.equal(code, 502);
   assert.match(body.error, /credits/);
+});
+
+const stream = (...messages) => new Response(messages.map((message) => `data: ${JSON.stringify(message)}\n\n`).join(""));
+const CONFIG = [200, { dependencies: [{ id: 4, api_name: "text_to_video" }] }];
+
+test("free model returns the video itself", async () => {
+  replies = [CONFIG, [200, { event_id: "e" }],
+    [200, stream({ msg: "process_starts" }, { msg: "process_completed", success: true, output: { data: [{ video: { path: "/tmp/v.mp4" } }, 1] } })],
+    [200, new Response("mp4-bytes")]];
+  const response = await free(new Request("http://x/", { method: "POST", body: JSON.stringify({ password: "secret", prompt: "cat" }) }));
+  assert.equal(response.headers.get("content-type"), "video/mp4");
+  assert.equal(await response.text(), "mp4-bytes");
+  const join = JSON.parse(calls[1].options.body);
+  assert.equal(join.fn_index, 4);
+  assert.equal(join.data[0], "cat");
+  assert.equal(join.data.length, 13);
+  assert.equal(calls[1].options.headers["X-HF-Authorization"], "Bearer hf_test");
+  assert.match(calls[3].url, /gradio_api\/file=\/tmp\/v\.mp4$/);
+});
+
+test("free model explains a used-up allowance", async () => {
+  replies = [CONFIG, [200, { event_id: "e" }],
+    [200, stream({ msg: "process_completed", success: false, output: { error: "You have exceeded your ZeroGPU quota (120s requested vs. 3s left). Try again in 5:01:00." } })]];
+  const [code, body] = await send(free, { password: "secret", prompt: "cat" });
+  assert.equal(code, 429);
+  assert.match(body.error, /allowance is used up\. Try again in 5:01:00/);
 });
