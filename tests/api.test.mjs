@@ -49,7 +49,9 @@ test("refuses bad input without calling Hugging Face", async () => {
 
 test("stays closed when no password is configured", async () => {
   delete process.env.APP_PASSWORD;
-  assert.equal((await send(generate, { password: "", prompt: "cat", model: MODEL }))[0], 500);
+  const [code, body] = await send(generate, { password: "", prompt: "cat", model: MODEL });
+  assert.equal(code, 500);
+  assert.match(body.error, /settings: APP_PASSWORD\./);
   assert.equal(calls.length, 0);
 });
 

@@ -28,11 +28,11 @@ export class AppError extends Error {
 const digest = (text) => createHash("sha256").update(text).digest();
 
 function checkAccess(password) {
-  const { APP_PASSWORD, HF_TOKEN } = process.env;
-  if (!APP_PASSWORD || !HF_TOKEN) {
-    throw new AppError(500, "Set HF_TOKEN and APP_PASSWORD in the Vercel project settings, then redeploy.");
+  const missing = ["HF_TOKEN", "APP_PASSWORD"].filter((name) => !process.env[name]?.trim());
+  if (missing.length) {
+    throw new AppError(500, `Missing in the Vercel project settings: ${missing.join(" and ")}. Add it, then redeploy.`);
   }
-  if (typeof password !== "string" || !timingSafeEqual(digest(password), digest(APP_PASSWORD))) {
+  if (typeof password !== "string" || !timingSafeEqual(digest(password), digest(process.env.APP_PASSWORD))) {
     throw new AppError(401, "Wrong password.");
   }
 }
